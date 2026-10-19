@@ -167,7 +167,7 @@ h1{text-align:center;font-size:20px;margin:6px 0 8px}
 <option value="шт">шт</option><option value="кг">кг</option><option value="л">л</option><option value="г">г</option><option value="мл">мл</option><option value="уп">упаковка</option>
 </select>
 <button class="unit-add-btn" type="button" onclick="openUnits()">+</button></div>
-<div class="form-row" id="pkgRow" style="display:none"><label>В уп.:</label><input type="number" id="pPkgQty" placeholder="сколько" step="0.001"><select id="pPkgUnit"><option value="г">г</option><option value="мл">мл</option><option value="шт">шт</option></select></div>
+<div class="form-row" id="pkgRow" style="display:none"><label id="pkgLabel">В уп.:</label><input type="number" id="pPkgQty" placeholder="сколько" step="0.001"><select id="pPkgUnit"><option value="г">г</option><option value="мл">мл</option><option value="шт">шт</option></select></div>
 <div class="unit-price-live" id="unitPriceLive"></div>
 <button class="btn-add" id="btnAdd" onclick="addProduct()">+ Добавить товар</button>
 <button class="btn-save" id="btnSaveEdit" onclick="saveEdit()">💾 Сохранить изменения</button>
@@ -306,21 +306,23 @@ function getCustomUnits(){
   try{var v=JSON.parse(localStorage.getItem(UNITS_KEY));return Array.isArray(v)?v:[];}catch(e){return [];}
 }
 function saveCustomUnits(u){try{localStorage.setItem(UNITS_KEY,JSON.stringify(u));}catch(e){}}
-function unitLabel(u){var m={'шт':'шт','кг':'кг','л':'л','г':'г','мл':'мл','уп':'упаковка'};return m[u]||u;}
+function unitLabel(u){var m={'шт':'шт','кг':'кг','л':'л','г':'г','мл':'мл','уп':'упаковка','банка':'банка','бутылка':'бутылка'};return m[u]||u;}
+var PKG_BUILTINS=['банка','бутылка'];
 function renderUnitSelect(selId){
   var sel=document.getElementById(selId);
   if(!sel)return;
   var builtins=['шт','кг','л','г','мл','уп'];
-  var customs=getCustomUnits();
+  var customs=getCustomUnits().filter(function(u){return PKG_BUILTINS.indexOf(u)<0;});
   var html='';
   builtins.forEach(function(u){html+='<option value="'+u+'">'+unitLabel(u)+'</option>';});
+  PKG_BUILTINS.forEach(function(u){html+='<option value="'+u+'">'+unitLabel(u)+'</option>';});
   customs.forEach(function(u){html+='<option value="'+u+'">'+esc(u)+'</option>';});
   sel.innerHTML=html;
 }
 function renderUnitsModal(){
   var list=document.getElementById('unitList');
-  var customs=getCustomUnits();
-  if(!customs.length){list.innerHTML='<div class="hist-empty">Своих единиц пока нет.<br>Добавьте ниже, например «банка» или «бутылка».</div>';return;}
+  var customs=getCustomUnits().filter(function(u){return PKG_BUILTINS.indexOf(u)<0;});
+  if(!customs.length){list.innerHTML='<div class="hist-empty">Своих единиц пока нет.<br>Единицы «банка» и «бутылка» уже встроены.</div>';return;}
   var html='';
   customs.forEach(function(u,i){
     html+='<div class="unit-item"><span>'+esc(u)+'</span><span class="del-u" onclick="removeUnit('+i+')">✕</span></div>';
@@ -338,7 +340,7 @@ function addUnit(){
   var name=document.getElementById('newUnitName').value.trim();
   if(!name){return;}
   var customs=getCustomUnits();
-  var all=['шт','кг','л','г','мл','уп'].concat(customs);
+  var all=['шт','кг','л','г','мл','уп','банка','бутылка'].concat(customs);
   if(all.indexOf(name)>=0){alert('Такая единица уже есть');return;}
   customs.push(name);
   saveCustomUnits(customs);
@@ -462,6 +464,7 @@ function initData(){
 
 function normalizeProducts(stores){
   stores.forEach(function(s){
+    if(s.visits===undefined||!(s.visits>0))s.visits=0;
     if(!s.products)s.products={};
     Object.keys(s.products).forEach(function(pid){
       var p=s.products[pid];
@@ -508,7 +511,8 @@ function activePrice(p){return (p.useDisc&&p.discount>0)?p.discount:p.price;}
 // --- Stores ---
 function renderStores(){
   var c=document.getElementById('storeTabs'),html='';
-  data.stores.forEach(function(s){
+  var sorted=data.stores.slice().sort(function(a,b){return (b.visits||0)-(a.visits||0);});
+  sorted.forEach(function(s){
     var cls=s.id===data.activeStore?'store-tab active':'store-tab';
     html+='<div class="'+cls+'" onclick="selectStore(\''+s.id+'\')"><span class="edit" onclick="event.stopPropagation();openRename(\''+s.id+'\')">✏️</span><span>'+esc(s.name)+'</span>'+(data.stores.length>1?'<span class="del" onclick="event.stopPropagation();deleteStore(\''+s.id+'\')">✕</span>':'')+'</div>';
   });
@@ -518,18 +522,19 @@ function renderStores(){
 }
 function toggleAddStore(){var el=document.getElementById('addStoreInline'),btn=document.getElementById('addStoreBtn');el.classList.toggle('show');if(el.classList.contains('show')){document.getElementById('newStoreName').focus();btn.style.display='none';}else btn.style.display='';}
 function confirmAddStore(){var name=document.getElementById('newStoreName').value.trim();if(!name)return;var s={id:'s'+uid(),name:name,products:{}};data.stores.push(s);data.activeStore=s.id;save();renderStores();renderProducts();}
-function selectStore(sid){data.activeStore=sid;save();renderStores();renderProducts();}
+function selectStore(sid){data.activeStore=sid;var s=data.stores.find(function(x){return x.id===sid;});if(s){if(!(s.visits>0))s.visits=0;s.visits+=1;}save();renderStores();renderProducts();}
 function deleteStore(sid){if(data.stores.length<=1)return;var s=data.stores.find(function(x){return x.id===sid;});if(!confirm('Удалить магазин «'+s.name+'»? Все товары в нём будут удалены.'))return;data.stores=data.stores.filter(function(x){return x.id!==sid;});if(data.activeStore===sid)data.activeStore=data.stores[0].id;save();renderStores();renderProducts();}
 function openRename(sid){data.renameId=sid;document.getElementById('renameInput').value=data.stores.find(function(s){return s.id===sid;}).name;document.getElementById('renameModal').classList.add('show');document.getElementById('renameInput').focus();}
 function closeRename(){document.getElementById('renameModal').classList.remove('show');data.renameId=null;}
 function confirmRename(){var name=document.getElementById('renameInput').value.trim();if(!name)return;var s=data.stores.find(function(x){return x.id===data.renameId;});if(s){s.name=name;save();renderStores();}closeRename();}
 
 // --- Unit price calc (uses active price) ---
+function isPkgLike(u){return u==='уп'||u==='банка'||u==='бутылка';}
 function calcUnitPrice(p){
   if(!p)return null;
   var price=activePrice(p);
   if(!(price>0))return null;
-  if(p.unit==='уп'&&p.pkgQty>0){
+  if(isPkgLike(p.unit)&&p.pkgQty>0){
     if(p.pkgUnit==='г'||p.pkgUnit==='мл')return price/(p.pkgQty/1000);
     if(p.pkgUnit==='шт')return price/p.pkgQty;
   }
@@ -541,13 +546,37 @@ function calcUnitPrice(p){
 function unitPriceLabel(p){
   var up=calcUnitPrice(p);
   if(up===null)return '';
-  var u=p.unit==='уп'?(p.pkgUnit||'шт'):p.unit;
+  var u=isPkgLike(p.unit)?(p.pkgUnit||'шт'):p.unit;
   if(u==='г'||u==='мл')u=u==='г'?'кг':'л';
   return up.toFixed(2)+' ₽/'+u;
 }
+function pkgLabel(u){return u==='уп'?'В уп.':(u==='банка'?'В банке':'В бутылке');}
+function pkgUnits(u){
+  // which sub-unit options make sense for a package-ish unit
+  var allowed=[['г','мл','шт'],['г','мл'],['мл']];
+  var idx = u==='уп'?0:(u==='банка'?1:2);
+  var map={'г':'<option value="г">г</option>','мл':'<option value="мл">мл</option>','шт':'<option value="шт">шт</option>'};
+  var s='';
+  allowed[idx].forEach(function(x){s+=map[x];});
+  return s;
+}
 function onUnitChange(){
   var u=document.getElementById('pUnit').value;
-  document.getElementById('pkgRow').style.display=(u==='уп')?'flex':'none';
+  var pkg = document.getElementById('pkgRow');
+  var lbl = document.getElementById('pkgLabel');
+  var unitSel = document.getElementById('pPkgUnit');
+  if(isPkgLike(u)){
+    pkg.style.display='flex';
+    if(lbl)lbl.textContent=pkgLabel(u);
+    // rebuild pPkgUnit options per unit type
+    if(unitSel){
+      var prev=unitSel.value;
+      unitSel.innerHTML=pkgUnits(u);
+      if(prev&&unitSel.innerHTML.indexOf('value="'+prev+'"')>=0)unitSel.value=prev;
+    }
+  } else {
+    pkg.style.display='none';
+  }
   calcLive();
 }
 function calcLive(){
