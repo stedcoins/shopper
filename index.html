@@ -619,7 +619,7 @@ function addProduct(){
   var pid='p'+uid();
   var p={name:name,price:+price.toFixed(2),qty:+qty.toFixed(3),unit:unit,bought:false,discount:null,useDisc:false,history:[]};
   if(disc>0)p.discount=+disc.toFixed(2);
-  if(unit==='уп'&&pkgQty>0){p.pkgQty=pkgQty;p.pkgUnit=pkgUnit;}
+  if(isPkgLike(unit)&&pkgQty>0){p.pkgQty=pkgQty;p.pkgUnit=pkgUnit;}
   pushHistory(p,'base',p.price);
   if(p.discount)pushHistory(p,'discount',p.discount);
   st.products[pid]=p;
@@ -682,7 +682,7 @@ function saveEdit(){
   if((p.discount||null)!==newDisc){if(newDisc)pushHistory(p,'discount',newDisc);p.discount=newDisc;}
   p.qty=+f.qty.toFixed(3);
   p.unit=f.unit;
-  if(f.unit==='уп'){
+  if(isPkgLike(f.unit)){
     p.pkgQty=parseFloat(document.getElementById('pPkgQty').value)||1;
     p.pkgUnit=document.getElementById('pPkgUnit').value;
   }else{delete p.pkgQty;delete p.pkgUnit;}
