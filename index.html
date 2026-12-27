@@ -15,18 +15,29 @@
 body{font-family:system-ui,sans-serif;background:#f5f5f5;color:#333;font-size:15px;padding:8px}
 h1{text-align:center;font-size:20px;margin:6px 0 8px}
 
-/* Stores */
-.stores{display:flex;gap:4px;overflow-x:auto;padding:4px 0 8px;-webkit-overflow-scrolling:touch}
-.store-tab{display:flex;align-items:center;gap:4px;background:#fff;border:1px solid #ddd;border-radius:8px;padding:7px 10px;white-space:nowrap;font-size:14px;flex-shrink:0;cursor:pointer}
-.store-tab.active{background:#4CAF50;color:#fff;border-color:#4CAF50}
-.store-tab .del{color:#e53935;font-size:16px;cursor:pointer;margin-left:2px}
-.store-tab.active .del{color:#fff}
-.store-tab .edit{cursor:pointer;font-size:14px;opacity:.6}
-.add-store-btn{background:#e8f5e9;border:1px dashed #4CAF50;color:#2e7d32;border-radius:8px;padding:7px 12px;font-size:14px;cursor:pointer;flex-shrink:0;white-space:nowrap}
-.add-store-inline{display:none;align-items:center;gap:4px}
-.add-store-inline.show{display:flex}
-.add-store-inline input{padding:6px 8px;font-size:14px;border:1px solid #ccc;border-radius:6px;width:110px}
-.add-store-inline button{background:#4CAF50;color:#fff;border:none;border-radius:6px;padding:6px 10px;font-size:14px;cursor:pointer}
+/* Topbar + hamburger menu */
+.topbar{position:relative;display:flex;align-items:center;justify-content:center;margin:4px 0 8px}
+.topbar h1{margin:0}
+.hamburger{position:absolute;left:0;top:50%;transform:translateY(-50%);width:44px;height:44px;font-size:22px;line-height:1;background:#fff;border:1px solid #ddd;border-radius:8px;color:#333;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.hamburger:active{background:#f0f0f0}
+.main-menu{display:none;position:absolute;z-index:200;top:64px;left:8px;background:#fff;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.18);min-width:200px;max-width:calc(100vw - 16px);overflow:hidden}
+.main-menu.show{display:block}
+.main-menu-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 14px;font-size:15px;cursor:pointer;white-space:nowrap;border-bottom:1px solid #f0f0f0}
+.main-menu-item:last-child{border-bottom:none}
+.main-menu-item:active{background:#f0f5f0}
+.main-menu-item.has-sub .sub-arrow{font-size:12px;color:#888}
+.main-menu-item.open .sub-arrow{transform:rotate(180deg);display:inline-block}
+.main-menu-sub{display:none;border-top:1px solid #eee;max-height:60vh;overflow-y:auto}
+.main-menu-sub.show{display:block}
+.store-row{display:flex;align-items:center;gap:6px;padding:9px 14px;font-size:14px;cursor:pointer;white-space:nowrap;border-bottom:1px solid #f5f5f5;width:max-content;min-width:100%}
+.store-row:active{background:#f0f5f0}
+.store-row.active{background:#e8f5e9;font-weight:700;color:#2e7d32;border-left:3px solid #4CAF50}
+.store-row .st-name{flex:1}
+.store-row .edit{cursor:pointer;font-size:13px;opacity:.6;padding:0 2px}
+.store-row .del{color:#e53935;font-size:15px;cursor:pointer;padding:0 2px}
+.add-store-row{padding:9px 14px;background:#e8f5e9;color:#2e7d32;font-size:14px;cursor:pointer;font-weight:600;white-space:nowrap}
+.add-store-row input{padding:5px 8px;font-size:13px;border:1px solid #ccc;border-radius:6px;width:120px;margin-right:4px}
+.add-store-row button{background:#4CAF50;color:#fff;border:none;border-radius:6px;padding:5px 9px;font-size:14px;cursor:pointer}
 
 /* Search */
 .search-card{background:#fff;border-radius:10px;padding:10px;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
@@ -140,15 +151,21 @@ h1{text-align:center;font-size:20px;margin:6px 0 8px}
 </style>
 </head>
 <body>
-<h1>🛒 Shopper</h1>
-
-<div class="stores" id="storeTabs"></div>
-
-<div class="io-bar">
-<button class="btn-update" onclick="checkUpdate()">🔄 Обновить</button>
-<button class="btn-gear" onclick="openSettings()" title="Настройки">⚙️</button>
-<input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
+<div class="topbar">
+  <button class="hamburger" id="hamburgerBtn" onclick="toggleMainMenu(event)" aria-label="Меню">☰</button>
+  <h1>🛒 Shopper</h1>
 </div>
+
+<div class="main-menu" id="mainMenu">
+  <div class="main-menu-item" onclick="closeMainMenu();checkUpdate()">🔄 Обновить</div>
+  <div class="main-menu-item" onclick="closeMainMenu();openSettings()">⚙️ Настройки</div>
+  <div class="main-menu-item has-sub" id="storesMenuItem" onclick="toggleStoresSubmenu(event)">
+    <span>🛒 Магазины</span><span class="sub-arrow">▾</span>
+  </div>
+  <div class="main-menu-sub" id="storesSubmenu"></div>
+</div>
+
+<input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
 
 <div class="search-card">
 <div class="search-row">
@@ -509,19 +526,51 @@ function save(){
 function activePrice(p){return (p.useDisc&&p.discount>0)?p.discount:p.price;}
 
 // --- Stores ---
-function renderStores(){
-  var c=document.getElementById('storeTabs'),html='';
-  var sorted=data.stores.slice().sort(function(a,b){return (b.visits||0)-(a.visits||0);});
-  sorted.forEach(function(s){
-    var cls=s.id===data.activeStore?'store-tab active':'store-tab';
-    html+='<div class="'+cls+'" onclick="selectStore(\''+s.id+'\')"><span class="edit" onclick="event.stopPropagation();openRename(\''+s.id+'\')">✏️</span><span>'+esc(s.name)+'</span>'+(data.stores.length>1?'<span class="del" onclick="event.stopPropagation();deleteStore(\''+s.id+'\')">✕</span>':'')+'</div>';
-  });
-  html+='<div id="addStoreInline" class="add-store-inline"><input type="text" id="newStoreName" placeholder="Название" onkeydown="if(event.key===\'Enter\')confirmAddStore()"><button onclick="confirmAddStore()">+</button></div>';
-  html+='<button class="add-store-btn" id="addStoreBtn" onclick="toggleAddStore()">+ Магазин</button>';
-  c.innerHTML=html;
+function toggleMainMenu(e){
+  if(e&&e.stopPropagation)e.stopPropagation();
+  var m=document.getElementById('mainMenu');
+  m.classList.toggle('show');
+  if(!m.classList.contains('show')){
+    var sub=document.getElementById('storesSubmenu');
+    if(sub)sub.classList.remove('show');
+    var mi=document.getElementById('storesMenuItem');
+    if(mi)mi.classList.remove('open');
+  }
 }
-function toggleAddStore(){var el=document.getElementById('addStoreInline'),btn=document.getElementById('addStoreBtn');el.classList.toggle('show');if(el.classList.contains('show')){document.getElementById('newStoreName').focus();btn.style.display='none';}else btn.style.display='';}
-function confirmAddStore(){var name=document.getElementById('newStoreName').value.trim();if(!name)return;var s={id:'s'+uid(),name:name,products:{}};data.stores.push(s);data.activeStore=s.id;save();renderStores();renderProducts();}
+function closeMainMenu(){
+  var m=document.getElementById('mainMenu');
+  if(m)m.classList.remove('show');
+  var sub=document.getElementById('storesSubmenu');
+  if(sub)sub.classList.remove('show');
+  var mi=document.getElementById('storesMenuItem');
+  if(mi)mi.classList.remove('open');
+}
+function toggleStoresSubmenu(e){
+  if(e&&e.stopPropagation)e.stopPropagation();
+  var sub=document.getElementById('storesSubmenu');
+  var mi=document.getElementById('storesMenuItem');
+  var willShow=!sub.classList.contains('show');
+  sub.classList.toggle('show', willShow);
+  mi.classList.toggle('open', willShow);
+}
+function renderStores(){
+  var sub=document.getElementById('storesSubmenu');
+  if(!sub)return;
+  var sorted=data.stores.slice().sort(function(a,b){return (b.visits||0)-(a.visits||0);});
+  var html='';
+  sorted.forEach(function(s){
+    var cls='store-row'+(s.id===data.activeStore?' active':'');
+    html+='<div class="'+cls+'" onclick="selectStore(\''+s.id+'\');closeMainMenu()">';
+    html+='<span class="st-name">'+esc(s.name)+'</span>';
+    html+='<span class="edit" title="Переименовать" onclick="event.stopPropagation();openRename(\''+s.id+'\')">✏️</span>';
+    if(data.stores.length>1)html+='<span class="del" title="Удалить" onclick="event.stopPropagation();deleteStore(\''+s.id+'\')">✕</span>';
+    html+='</div>';
+  });
+  html+='<div class="add-store-row" id="addStoreRow"><input type="text" id="newStoreName" placeholder="Название" onkeydown="if(event.key===\'Enter\')confirmAddStore()"><button onclick="confirmAddStore()">+</button></div>';
+  sub.innerHTML=html;
+  if(typeof sizeStoresMenuItem==='function')sizeStoresMenuItem();
+}
+function confirmAddStore(){var name=document.getElementById('newStoreName').value.trim();if(!name)return;var s={id:'s'+uid(),name:name,products:{}};data.stores.push(s);data.activeStore=s.id;save();renderStores();renderProducts();closeMainMenu();}
 function selectStore(sid){data.activeStore=sid;var s=data.stores.find(function(x){return x.id===sid;});if(s){if(!(s.visits>0))s.visits=0;s.visits+=1;}save();renderStores();renderProducts();}
 function deleteStore(sid){if(data.stores.length<=1)return;var s=data.stores.find(function(x){return x.id===sid;});if(!confirm('Удалить магазин «'+s.name+'»? Все товары в нём будут удалены.'))return;data.stores=data.stores.filter(function(x){return x.id!==sid;});if(data.activeStore===sid)data.activeStore=data.stores[0].id;save();renderStores();renderProducts();}
 function openRename(sid){data.renameId=sid;document.getElementById('renameInput').value=data.stores.find(function(s){return s.id===sid;}).name;document.getElementById('renameModal').classList.add('show');document.getElementById('renameInput').focus();}
@@ -955,6 +1004,33 @@ function importData(file){
 load();
 renderStores();
 renderProducts();
+document.addEventListener('click',function(e){
+  var m=document.getElementById('mainMenu');
+  if(!m||!m.classList.contains('show'))return;
+  var btn=document.getElementById('hamburgerBtn');
+  if(m.contains(e.target)||(btn&&btn.contains(e.target)))return;
+  closeMainMenu();
+});
+function sizeStoresMenuItem(){
+  var mi=document.getElementById('storesMenuItem');
+  if(!mi||!data||!data.stores)return;
+  var maxW=0;
+  data.stores.forEach(function(s){
+    var n=document.createElement('span');
+    n.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;font-size:15px;font-weight:inherit;';
+    n.textContent=s.name;
+    document.body.appendChild(n);
+    var w=n.getBoundingClientRect().width;
+    document.body.removeChild(n);
+    if(w>maxW)maxW=w;
+  });
+  // add room for icons/arrow + padding, and enforce min width
+  var width=Math.ceil(maxW)+90;
+  if(width<200)width=200;
+  mi.style.width=width+'px';
+}
+window.addEventListener('resize',sizeStoresMenuItem);
+setTimeout(sizeStoresMenuItem,50);
 // Firebase sync (async; initializes and attaches remote listener)
 try{initSync();}catch(e){console.error(e);}
 document.getElementById('searchInput').addEventListener('input',doSearch);
